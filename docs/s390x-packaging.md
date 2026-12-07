@@ -1,5 +1,6 @@
 ---
 log:
+  release_policy_2026-12-07: Publish verified complete CLI bundles as regular Latest releases; keep native cache assets as prereleases. Accept completed releases regardless of prerelease flag to avoid rebuilding promoted artifacts.
   2026-12-07: Added isolated s390x packaging, native dependency builds, hash-locked offline validation and scheduled upstream snapshot publication. Replaced the mutable libsodium stable archive with a numbered release asset after CI correctly rejected changed bytes. Replaced ineffective QEMU cache boundaries with native-first resumable builds, completed the full native recipe and independent x86 IPC exchange, and published a verified dependency bootstrap for CI reuse.
 ---
 
@@ -19,7 +20,7 @@ The universal Python CLI wheel is built from a separate immutable official check
 4. A read-only build job prepares a little-endian Arrow IPC fixture on x86 and enables s390x user-mode QEMU. Compatible native dependencies are restored by a separate native recipe identity, including an explicitly published native-host bootstrap when available. The s390x container builds any missing native dependencies and always rebuilds and tests the CLI offline environment. It receives no GitHub write token or Google credentials.
 5. A second, clean virtual environment installs the complete wheelhouse with no network index, using exact versions and SHA-256 hashes. `pip check`, native library operations, CLI command help and upstream unit tests must pass. Tests do not authenticate or allocate cloud resources.
 6. An x86-to-s390x-to-x86 Arrow IPC exchange checks integer, floating-point, strings, binary, lists and timestamps. Native Pandas DataFrame and Series serialization is also tested.
-7. Write-authorized jobs synchronize source history and publish only verified build outputs, initially as a draft and then as a prerelease.
+7. Write-authorized jobs synchronize source history and publish only verified build outputs, initially as a draft and then as a regular downstream release marked Latest. Native dependency cache releases remain prereleases and cannot become the user-facing Latest installation bundle.
 
 ## Native dependency strategy
 

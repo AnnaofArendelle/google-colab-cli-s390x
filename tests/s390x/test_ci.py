@@ -44,6 +44,8 @@ class PolicyTests(unittest.TestCase):
         names = ci.required_assets(SHA) | {"google_colab_cli-1-py3-none-any.whl"}
         release = {"draft": False, "prerelease": True, "assets": [{"name": n} for n in names]}
         self.assertTrue(ci.release_complete(release, SHA))
+        release["prerelease"] = False
+        self.assertTrue(ci.release_complete(release, SHA))
         release["draft"] = True
         self.assertFalse(ci.release_complete(release, SHA))
         release["draft"] = False

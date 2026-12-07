@@ -41,6 +41,7 @@ class EfficiencyTests(unittest.TestCase):
                 ci.publish(root, 'a'*40, 'b'*64)
                 self.assertEqual(lookup.call_count, 2)
                 self.assertNotIn('create', [call.args[0][2] for call in run.call_args_list])
+                self.assertEqual(run.call_args_list[-1].args[0][-3:], ['--draft=false', '--prerelease=false', '--latest'])
 
     def test_native_identity_ignores_cli_docs_and_test_edits(self):
         with tempfile.TemporaryDirectory() as folder:

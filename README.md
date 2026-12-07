@@ -8,7 +8,7 @@ Unofficial **CPython 3.12 / Ubuntu 24.04 / Linux s390x** builds of the [Google C
 
 The complete unified native recipe passed on the s390x development host, followed by clean offline installation, native operation checks, 726 passing upstream tests (27 skipped), and an independent x86 ↔ s390x Arrow IPC exchange. The [verified native dependency cache](https://github.com/AnnaofArendelle/google-colab-cli-s390x/releases/tag/native-cp312-linux-s390x-12ebdea914c21ef74e94540cd290d53221822521be8d7ca323edb236a5bb6ce6) is published for CI reuse. Complete CLI snapshots appear separately in Releases after all automated publication gates pass.
 
-Only successful builds appear in [Releases](https://github.com/AnnaofArendelle/google-colab-cli-s390x/releases). If no release is present yet, the initial full build has not passed; the repository alone is not proof of a usable artifact. Download `google-colab-cli-s390x-cp312-wheelhouse.tar.gz` and its matching `SHA256SUMS`, verify the archive, then extract it. From the extracted `google-colab-cli-s390x` directory:
+Download the complete verified CLI distribution from [Latest Release](https://github.com/AnnaofArendelle/google-colab-cli-s390x/releases/latest). Native dependency cache prereleases are CI inputs, not the CLI installation bundle. Download `google-colab-cli-s390x-cp312-wheelhouse.tar.gz` and its matching `SHA256SUMS`, verify the archive, then extract it. From the extracted `google-colab-cli-s390x` directory:
 
 ```sh
 python3.12 -m venv .venv
@@ -29,7 +29,7 @@ Authenticate with your own Google account when you first run a command such as `
 - Every six hours, manual run, recipe push or optional `upstream-main-updated` repository-dispatch checks the official upstream `main` commit. Scheduled runs can be delayed by GitHub; this is polling, not an instant cross-repository webhook.
 - A new source SHA or changed release recipe triggers a new build. Compatible native wheels use a separate native recipe identity, with checksum-verified caches and a native-host bootstrap. Test/documentation changes and upstream Python-only changes do not force native dependency compilation; the CLI and complete offline environment are rebuilt and retested.
 - Successful builds merge official history into `s390x` without force-pushing. Conflicts or upstream edits to reserved recipe paths stop synchronization. Upstream workflow changes are not adopted automatically.
-- Only builds passing clean offline installation, dependency checks, upstream unit tests, native operation checks and x86 ↔ s390x Arrow IPC round trips are published. Snapshot prerelease tags contain full source and recipe identities; official `v*` tags are never created or changed.
+- Only builds passing clean offline installation, dependency checks, upstream unit tests, native operation checks and x86 ↔ s390x Arrow IPC round trips are published. Verified downstream releases are published as regular releases and marked Latest. Snapshot tags contain full source and recipe identities; official `v*` tags are never created or changed.
 - No Google/Kaggle credential secrets are needed by public CI. Read-only build jobs and write-authorized source-sync/release jobs are separated.
 
 Build details and limitations: [s390x packaging design](docs/s390x-packaging.md). Native source versions and SHA-256 digests: [native source lock](scripts/s390x/native-sources.json). Runtime compatibility pins: [constraints](scripts/s390x/constraints.txt).

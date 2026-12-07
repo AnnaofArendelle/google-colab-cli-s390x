@@ -138,7 +138,7 @@ def required_assets(sha):
 
 
 def release_complete(release, sha):
-    if not release or release.get("draft", True) or not release.get("prerelease", False):
+    if not release or release.get("draft", True):
         return False
     names = {asset["name"] for asset in release.get("assets", [])}
     return required_assets(sha) <= names and any(re.fullmatch(r"google_colab_cli-.+-py3-none-any\.whl", n) for n in names)
@@ -511,7 +511,7 @@ def publish(directory, sha, recipe):
         raise ValueError('Draft release disappeared before asset verification')
     if {a["name"] for a in release["assets"]} != {p.name for p in directory.iterdir()}:
         raise ValueError("Draft asset set differs from verified bundle; refusing publication")
-    gh("edit", tag, "--draft=false", "--prerelease")
+    gh("edit", tag, "--draft=false", "--prerelease=false", "--latest")
 
 
 def main():
