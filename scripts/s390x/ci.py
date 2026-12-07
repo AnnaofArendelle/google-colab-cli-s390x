@@ -434,7 +434,7 @@ def merge_upstream(root, sha):
     changed = git(root, "diff", "--name-only", base, sha, "--", "scripts/s390x", "tests/s390x").stdout
     if changed:
         raise ValueError("Upstream changed reserved downstream recipe paths")
-    result = git(root, "merge", "--no-ff", "--no-commit", sha, check=False)
+    result = git(root, "-c", "user.name=s390x upstream sync", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com", "merge", "--no-ff", "--no-commit", sha, check=False)
     if result.returncode:
         git(root, "merge", "--abort", check=False)
         raise RuntimeError("Upstream merge conflicted; no push performed: " + result.stderr)
@@ -469,11 +469,32 @@ def sync(root, sha):
     print(f"Synchronized {branch} to merge {merged}")
 
 
+def lookup_release(repository, tag):
+    """Find published releases by tag and untagged drafts through the authenticated list."""
+    from urllib.parse import quote
+    release = api(f"repos/{repository}/releases/tags/{quote(tag, safe='')}", missing_ok=True)
+    if release is not None:
+        return release
+    page = 1
+    while True:
+        releases = api(f"repos/{repository}/releases?per_page=100&page={page}")
+        if not isinstance(releases, list):
+            raise ValueError('Release list API returned an unexpected payload')
+        matches = [item for item in releases if item.get('tag_name') == tag]
+        if len(matches) > 1:
+            raise ValueError('Multiple release records use the same tag')
+        if matches:
+            return matches[0]
+        if len(releases) < 100:
+            return None
+        page += 1
+
+
 def publish(directory, sha, recipe):
     verify_bundle(directory, sha, recipe)
     tag = release_tag(sha, recipe)
     repository = os.environ["GITHUB_REPOSITORY"]
-    release = api(f"repos/{repository}/releases/tags/{tag}", missing_ok=True)
+    release = lookup_release(repository, tag)
     if release and not release.get("draft", True):
         if release_complete(release, sha):
             print("Snapshot already published; refusing to mutate immutable release")
@@ -485,7 +506,9 @@ def publish(directory, sha, recipe):
     if release is None:
         gh("create", tag, "--draft", "--prerelease", "--target", os.environ["GITHUB_SHA"], "--title", f"Colab CLI s390x snapshot {sha[:12]}", "--notes-file", str(directory / "BUILD-INFO.md"))
     gh("upload", tag, *[str(p) for p in sorted(directory.iterdir())], "--clobber")
-    release = api(f"repos/{repository}/releases/tags/{tag}")
+    release = lookup_release(repository, tag)
+    if release is None:
+        raise ValueError('Draft release disappeared before asset verification')
     if {a["name"] for a in release["assets"]} != {p.name for p in directory.iterdir()}:
         raise ValueError("Draft asset set differs from verified bundle; refusing publication")
     gh("edit", tag, "--draft=false", "--prerelease")

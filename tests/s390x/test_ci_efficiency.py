@@ -16,6 +16,32 @@ spec.loader.exec_module(ci)
 
 
 class EfficiencyTests(unittest.TestCase):
+    def test_release_lookup_finds_untagged_draft_on_later_page(self):
+        draft = {'id':123, 'tag_name':'snapshot', 'draft':True}
+        with patch.object(ci, 'api', side_effect=[None, [{'tag_name':'other'}] * 100, [draft]]) as api:
+            self.assertEqual(ci.lookup_release('owner/repo', 'snapshot'), draft)
+            self.assertEqual(api.call_args_list[-1].args[0], 'repos/owner/repo/releases?per_page=100&page=2')
+
+    def test_release_lookup_returns_absent_only_after_empty_list(self):
+        with patch.object(ci, 'api', side_effect=[None, []]):
+            self.assertIsNone(ci.lookup_release('owner/repo', 'missing'))
+
+    def test_release_lookup_preserves_network_and_permission_errors(self):
+        for responses in ([RuntimeError('502')], [None, RuntimeError('403')]):
+            with self.subTest(responses=responses), patch.object(ci, 'api', side_effect=responses):
+                with self.assertRaises(RuntimeError):
+                    ci.lookup_release('owner/repo', 'snapshot')
+
+    def test_publisher_reuses_draft_without_recreating_release(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'BUILD-INFO.md').write_text('notes')
+            draft = {'id':123, 'tag_name':'snapshot', 'draft':True, 'assets':[{'name':'BUILD-INFO.md'}]}
+            with patch.object(ci, 'verify_bundle'), patch.object(ci, 'lookup_release', return_value=draft) as lookup, patch.object(ci.subprocess, 'run') as run, patch.dict(ci.os.environ, {'GITHUB_REPOSITORY':'owner/repo', 'GITHUB_SHA':'a'*40}):
+                ci.publish(root, 'a'*40, 'b'*64)
+                self.assertEqual(lookup.call_count, 2)
+                self.assertNotIn('create', [call.args[0][2] for call in run.call_args_list])
+
     def test_native_identity_ignores_cli_docs_and_test_edits(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
