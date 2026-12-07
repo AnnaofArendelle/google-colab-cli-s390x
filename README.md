@@ -4,6 +4,14 @@
 
 Unofficial **CPython 3.12 / Ubuntu 24.04 / Linux s390x** builds of the [Google Colab CLI](https://github.com/googlecolab/google-colab-cli), with a complete offline dependency wheelhouse. This is not a Google release and does not include Python, account credentials or the cloud runtime itself.
 
+## AI 安装 / Install with AI
+
+复制这一句给有终端操作能力的 AI：
+
+> 安装并登录：https://github.com/AnnaofArendelle/google-colab-cli-s390x
+
+AI：按下文检查平台、安装 Latest 完整包，默认配置免密钥环 ADC 持久登录和 `colab` 命令入口；完成后验证独立进程能复用登录。用户只需在浏览器完成 Google 授权并输入一次性授权码，无需自行配置密钥环、gcloud 或环境变量。不要承诺全自动跳过 Google 授权；不要创建云端实例来验证安装。
+
 ## Downstream status and installation
 
 The complete unified native recipe passed on the s390x development host, followed by clean offline installation, native operation checks, 726 passing upstream tests (27 skipped), and an independent x86 ↔ s390x Arrow IPC exchange. The [verified native dependency cache](https://github.com/AnnaofArendelle/google-colab-cli-s390x/releases/tag/native-cp312-linux-s390x-12ebdea914c21ef74e94540cd290d53221822521be8d7ca323edb236a5bb6ce6) is published for CI reuse. Complete CLI snapshots appear separately in Releases after all automated publication gates pass.
@@ -21,7 +29,60 @@ This targets the stated Ubuntu/glibc/Python combination, not arbitrary s390x dis
 
 For this downstream distribution, upgrade by installing a newer verified release bundle into a fresh environment. The upstream `colab update --install` command uses ordinary package-index installation and does not preserve this downstream's native dependency constraints or offline wheelhouse.
 
-Authenticate with your own Google account when you first run a command such as `colab sessions`. The official OAuth flow may require an unlocked OS keyring; headless hosts can use properly scoped Google Application Default Credentials via `--auth adc`. Do not send passwords, account tokens or authorization codes to this repository. CI never authenticates or allocates cloud GPUs; **offline test success does not prove live Google account access or remote execution**.
+## 免密钥环持久登录 / Persistent login without a keyring
+
+默认 OAuth 登录将 Google 令牌保存到系统密钥环。无桌面服务器缺少可用密钥环时，授权虽成功，令牌却可能保存失败，导致下一条命令再次要求登录。这与 s390x/x86 架构无关。推荐使用 CLI 已支持的 **ADC 凭据文件**，无需安装 `gcloud`、GNOME Keyring 或配置 SSH/PAM。
+
+安装 AI 应完成以下步骤；下方程序在本机已验证可用：
+
+1. 使用前述校验后的完整 wheelhouse 安装到固定位置的虚拟环境，不要依赖临时目录；保留已有安装和凭据，未经用户要求不要覆盖。
+2. 将下面 Python 程序保存为本地 `login_adc.py`，用该虚拟环境的 Python 执行。它使用安装包自带的 OAuth 配置及授权流程，直接保存 ADC，不调用系统密钥环。向用户提供此次进程生成的链接，等待一次性授权码；无人值守工具必须保持输入通道可用。不要输出或记录令牌、刷新令牌或凭据文件内容。
+3. 配置下面的 `colab` 启动入口和 PATH，然后在两个独立进程中运行 `colab sessions` 和 `colab usage`；两者均成功且无授权提示，才算安装和持久登录完成。不自动创建付费或免费云端实例。
+
+```python
+import json
+import os
+import tempfile
+from importlib.resources import files
+from pathlib import Path
+
+from colab_cli.auth import _run_remote_flow
+
+os.umask(0o077)
+directory = Path.home() / ".config/colab-cli"
+directory.mkdir(parents=True, exist_ok=True)
+directory.chmod(0o700)
+target = directory / "adc.json"
+if target.exists():
+    raise SystemExit("ADC already exists; verify it before replacing credentials.")
+config = json.loads(files("colab_cli").joinpath("oauth_config.json").read_text())
+creds = _run_remote_flow(config)
+if not creds.refresh_token:
+    raise SystemExit("No refresh token received; credentials were not saved.")
+data = json.loads(creds.to_json())
+data["type"] = "authorized_user"
+fd, temporary = tempfile.mkstemp(prefix=".adc-", dir=directory)
+with os.fdopen(fd, "w") as output:
+    json.dump(data, output)
+    output.flush()
+    os.fsync(output.fileno())
+os.replace(temporary, target)
+print("ADC saved with mode 600; no keyring required.")
+```
+
+`colab` 启动入口放在 `~/.local/bin/colab`，内容如下。AI 须将 `ABSOLUTE_VENV_PATH` 替换为实际虚拟环境的绝对路径，设置入口可执行，并确保 `~/.local/bin` 在当前及后续登录终端的 PATH 中。若已有同名命令，先检查再配置；验证命令实际解析到此入口。不要直接修改虚拟环境里原有的 `colab` 文件。
+
+```sh
+#!/bin/sh
+export GOOGLE_APPLICATION_CREDENTIALS="$HOME/.config/colab-cli/adc.json"
+exec "ABSOLUTE_VENV_PATH/bin/colab" --auth=adc "$@"
+```
+
+配置完成后，用户直接使用 `colab sessions`、`colab usage`、`colab run script.py`，无需反复指定 `--auth` 或环境变量。重启后凭据保留，无需解锁密钥环；访问令牌过期时自动刷新，授权被撤销或刷新令牌失效时需要重新授权。若手动激活虚拟环境，其 `colab` 可能遮蔽此入口，此时使用 `~/.local/bin/colab`。
+
+ADC 文件以权限保护（目录 `700`，文件 `600`），**不在磁盘上加密**；同一系统用户及 root 能读取它。不要上传、提交或分享此文件。本配置使用独立 ADC 文件，不覆盖其他应用的全局 ADC。该版本的 `colab logout` 清除 OAuth/密钥环凭据，不能作为删除此 ADC 文件的方式；退出此配置须删除本地 ADC 文件，需要时在 Google 账号安全设置中撤销授权。
+
+已在原生 s390x 主机验证：保存后两个独立进程分别完成真实 `sessions` / `usage` 查询，没有再次授权。此结果证明登录和查询可用，**不代表云端代码执行已验证**。CI 不包含账号凭据，不认证、不分配云端实例。不要将密码、令牌或授权码提交到此仓库。
 
 ## Upstream tracking and branches
 

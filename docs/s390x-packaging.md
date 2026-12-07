@@ -1,5 +1,6 @@
 ---
 log:
+  adc_login_2026-12-07: Document a short AI installation prompt and isolated ADC file login without keyring or gcloud; verify persistent credentials using separate live sessions/usage queries without allocating runtimes.
   release_policy_2026-12-07: Publish verified complete CLI bundles as regular Latest releases; keep native cache assets as prereleases. Accept completed releases regardless of prerelease flag to avoid rebuilding promoted artifacts.
   2026-12-07: Added isolated s390x packaging, native dependency builds, hash-locked offline validation and scheduled upstream snapshot publication. Replaced the mutable libsodium stable archive with a numbered release asset after CI correctly rejected changed bytes. Replaced ineffective QEMU cache boundaries with native-first resumable builds, completed the full native recipe and independent x86 IPC exchange, and published a verified dependency bootstrap for CI reuse.
 ---
@@ -11,6 +12,12 @@ This downstream preserves the official Google Colab CLI history. `main` is the i
 ## Boundaries
 
 The universal Python CLI wheel is built from a separate immutable official checkout, not from the downstream branch. Upstream `v*` tags are not created or changed by this pipeline. Builds are unofficial snapshots tagged with the full source SHA and recipe hash. Their dependencies are fixed where native compatibility requires it; an incompatible upstream dependency change fails resolution instead of silently removing requirements. Packaging does not include Google account credentials, Python itself, a cloud service implementation or GPU model weights.
+
+## Local authentication
+
+The README provides a short AI installation prompt and a headless login recipe using the installed package's bundled OAuth configuration and remote PKCE flow. The helper saves authorized-user ADC credentials atomically under the user's private configuration directory (directory 700, file 600). A user-level launcher selects that isolated file through `GOOGLE_APPLICATION_CREDENTIALS` and passes `--auth=adc`; no keyring, gcloud, SSH or PAM configuration is needed. User browser consent remains required. This uses an internal upstream flow helper whose compatibility must be checked when upstream changes.
+
+ADC is permission-protected plaintext, not encrypted storage. Preserve existing credentials and command launchers; do not publish credentials or record authorization codes. This isolated file is separate from global ADC and is not removed by this version's OAuth logout command. Revoke through Google account settings and remove the isolated file when signing out. On the native s390x host, separate CLI processes successfully queried live sessions and compute-unit usage using the persisted credentials without another login. Cloud runtime allocation and remote execution remain untested; no credentials enter release artifacts or public CI.
 
 ## Execution stages
 
