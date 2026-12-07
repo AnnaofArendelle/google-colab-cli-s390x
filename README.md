@@ -6,7 +6,7 @@ Unofficial **CPython 3.12 / Ubuntu 24.04 / Linux s390x** builds of the [Google C
 
 ## Downstream status and installation
 
-Initial native dependency compilation and offline tests have passed locally. Scheduled compilation is temporarily paused while the unified native recipe and resumable dependency caches are validated on the native s390x development host. No release is claimed until the complete publication gates pass.
+The complete unified native recipe passed on the s390x development host, followed by clean offline installation, native operation checks, 726 passing upstream tests (27 skipped), and an independent x86 ↔ s390x Arrow IPC exchange. The [verified native dependency cache](https://github.com/AnnaofArendelle/google-colab-cli-s390x/releases/tag/native-cp312-linux-s390x-12ebdea914c21ef74e94540cd290d53221822521be8d7ca323edb236a5bb6ce6) is published for CI reuse. Complete CLI snapshots appear separately in Releases after all automated publication gates pass.
 
 Only successful builds appear in [Releases](https://github.com/AnnaofArendelle/google-colab-cli-s390x/releases). If no release is present yet, the initial full build has not passed; the repository alone is not proof of a usable artifact. Download `google-colab-cli-s390x-cp312-wheelhouse.tar.gz` and its matching `SHA256SUMS`, verify the archive, then extract it. From the extracted `google-colab-cli-s390x` directory:
 

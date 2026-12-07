@@ -1,6 +1,6 @@
 ---
 log:
-  2026-12-07: Added isolated s390x packaging, native dependency builds, hash-locked offline validation and scheduled upstream snapshot publication. Replaced the mutable libsodium stable archive with a numbered release asset after CI correctly rejected changed bytes. Began native-first recipe validation after repeated QEMU rebuilds exposed ineffective cache boundaries; scheduled compilation is paused until validation succeeds.
+  2026-12-07: Added isolated s390x packaging, native dependency builds, hash-locked offline validation and scheduled upstream snapshot publication. Replaced the mutable libsodium stable archive with a numbered release asset after CI correctly rejected changed bytes. Replaced ineffective QEMU cache boundaries with native-first resumable builds, completed the full native recipe and independent x86 IPC exchange, and published a verified dependency bootstrap for CI reuse.
 ---
 
 # Linux s390x downstream packaging
@@ -52,13 +52,19 @@ The separate manually invoked `s390x-ipc.yml` workflow generates an independent 
 
 ## Native-first validation status
 
-The native s390x development host completed source preflight for official commit `3754c41f37bfdafd82023ae6855420853a27306c`: clean hash-locked offline installation, `pip check`, native library/serialization checks and CLI startup passed, with 726 upstream tests passed and 27 skipped. This preflight reused the previously validated native wheels; it is not evidence that a new native build recipe has completed. Its manifest explicitly records `execution: native-source-preflight` and `recipe_hash: local-unpublished`. Publication still requires the complete native recipe and independent x86 IPC validation.
+The native s390x host completed the entire unified recipe for all five native components, then built official commit `3754c41f37bfdafd82023ae6855420853a27306c` using those new wheels. Clean hash-locked offline installation, `pip check`, native library/serialization checks and CLI startup passed, with 726 upstream tests passed and 27 skipped. All 76 native ELF libraries resolved without build-tree/sysroot dependencies. A real x86 fixture from Actions run `47777939443` was read and rewritten by the newly built native PyArrow; independent x86 run `47783101018` accepted that response. The complete native bundle passed the strict release gates with that certificate. Its manifest records `execution: native-s390x-complete-recipe` and builder commit `c6540d974e533e07e86e39a161ca230d09a50c97`.
+
+Native dependency bootstrap `native-cp312-linux-s390x-12ebdea914c21ef74e94540cd290d53221822521be8d7ca323edb236a5bb6ce6` was published only after the complete offline tests passed. All uploaded asset hashes matched local files. Downloading through the same `restore-native` path used by CI passed identity, checksum, wheel inventory and ELF checks. This dependency prerelease is separate from complete CLI snapshots.
 
 ## Test limitations
 
 One inspected upstream timeout test creates `MagicMock(spec=SecretService.Keyring)` before mocking SecretStorage. On Python 3.12, mock spec introspection evaluates the class priority descriptor and attempts real D-Bus discovery, failing on a headless host before reaching the timeout assertions. The downstream test runner temporarily normalizes only that descriptor in that single test, then restores it. No test is skipped for this reason, production code and upstream test files remain unchanged, and the adapter is disclosed in validation metadata.
 
 Offline installation and cloud access are distinct guarantees. Public CI has no account credentials and cannot establish authenticated Colab availability, quota or GPU allocation. Every manifest therefore states `live_colab_validation: not_run_requires_user_auth`. A separately authorized live test is needed before claiming end-to-end remote execution. This status must not be changed merely because unit tests or an OAuth prompt succeeds.
+
+## Publishing environment checks
+
+Real bootstrap publication exposed GitHub's draft behavior: a draft whose tag has not been created may have an `untagged-*` web URL and be absent from the release-by-tag API. The publisher must also search the authenticated paginated release list by exact `tag_name`, both before draft creation and when checking uploaded assets, so retries reuse the existing draft. Network and permission failures remain errors. A disposable clone of the real source history also checks synchronization without any preconfigured Git identity; the merge and commit both supply the downstream sync identity explicitly.
 
 ## Security and reproducibility
 
