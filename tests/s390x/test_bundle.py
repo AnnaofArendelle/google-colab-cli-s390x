@@ -88,7 +88,7 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(sodium["sha256"], "adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349")
         script = (ROOT / "scripts/s390x/build_native.sh").read_text()
         self.assertIn('export PYZMQ_LIBSODIUM_VERSION="1.0.22"', script)
-        self.assertIn('sources/libsodium-1.0.22.tar.gz', script)
+        self.assertIn('$SOURCES/libsodium-1.0.22.tar.gz', script)
         self.assertNotIn('libsodium-1.0.22-stable.tar.gz', script)
 
     def test_reject_malformed_commit(self):

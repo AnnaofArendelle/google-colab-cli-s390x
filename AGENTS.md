@@ -4,6 +4,10 @@
 
 This repository preserves Google upstream history and maintains packaging on the `s390x` branch. Keep upstream Python sources unchanged unless a tested compatibility fix is necessary. Downstream recipes belong to `scripts/s390x`, tests to `tests/s390x`, and automation to `s390x-*.yml`. Build the complete dependency closure, including PyArrow; never use stubs, silently omit dependencies, or rely on system-site packages in offline validation. Check immutable upstream commits automatically and publish downstream snapshot artifacts only after architecture, checksums, clean offline installation and serialization tests pass. Do not copy upstream workflow changes into the executable downstream branch automatically. Never include account credentials or allocate cloud runtimes in public CI. Report live cloud integration as untested until a separately authorized end-to-end test has passed. The user's requested downstream snapshot releases are distinct from official upstream version tagging; do not create or alter official `v*` tags.
 
+## Native-first build discipline (2026-12-07)
+
+This development host is native s390x. Validate the complete release recipe here before spending Actions time on emulated compilation. Retain and verify successful dependency builds immediately; Python-only upstream or test/documentation changes must not invalidate unrelated native dependencies. Cancel superseded or redundant runs and keep scheduled compilation paused while repairing the recipe. Report real remote run conclusions separately from watcher/network failures.
+
 ## Architecture Overview
 - **CLI**: Modular `Typer` based entry point in `cli.py` with subcommands in `commands/`.
 - **Common**: `common.py` centralizes shared `State` (lazy-loading) and session resolution.
