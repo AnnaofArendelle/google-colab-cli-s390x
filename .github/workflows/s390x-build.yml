@@ -87,6 +87,7 @@ jobs:
             --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace \
             --env UPSTREAM_SHA --env RECIPE_HASH --env BUILD_RUN_URL --env BUILD_REPOSITORY_SHA \
             --env NATIVE_CACHE_HIT --env BUILD_EXECUTION=QEMU-linux-s390x \
+            --env HOST_UID="$(id -u)" --env HOST_GID="$(id -g)" \
             ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b \
             bash -euc '
               export DEBIAN_FRONTEND=noninteractive
@@ -107,6 +108,7 @@ jobs:
               python scripts/s390x/build_bundle.py \
                 --source work/upstream --output output --commit "$UPSTREAM_SHA" \
                 --native-wheels work/native-wheels --fixture work/fixture
+              chown -R "$HOST_UID:$HOST_GID" output work/native-wheels work/fixture
             '
       - name: Validate s390x response on x86
         run: |
