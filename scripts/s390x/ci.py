@@ -49,6 +49,20 @@ def recipe_hash(root):
     return digest.hexdigest()
 
 
+def extract_ipc_exchange(archive, destination, expected):
+    checked(expected, HASH_RE, 'IPC archive checksum')
+    if file_hash(archive) != expected:
+        raise ValueError('IPC exchange checksum mismatch')
+    payload = archive_files(archive)
+    required = {'fixture.arrow', 'fixture.json', 'response.arrow', 'response.json'}
+    if set(payload) != required or sum(map(len, payload.values())) > 16 * 1024 * 1024:
+        raise ValueError('IPC exchange must contain only the four small test payloads')
+    destination = Path(destination)
+    destination.mkdir(parents=True, exist_ok=False)
+    for name, data in payload.items():
+        (destination / name).write_bytes(data)
+
+
 def required_assets(sha):
     checked(sha, SHA_RE, "upstream SHA")
     return {"manifest.json", "SHA256SUMS", "BUILD-INFO.md", "requirements.lock", "licenses.tar.gz", f"google-colab-cli-upstream-{sha}.tar.gz", "google-colab-cli-s390x-cp312-wheelhouse.tar.gz"}
@@ -410,12 +424,13 @@ def publish(directory, sha, recipe):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("resolve", "fetch", "verify", "sync", "publish", "verify-cache", "seal-cache", "seal-output"))
+    parser.add_argument("command", choices=("resolve", "fetch", "verify", "sync", "publish", "verify-cache", "seal-cache", "seal-output", "extract-ipc"))
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--commit")
     parser.add_argument("--recipe")
     parser.add_argument("--source", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--expected-sha256")
     args = parser.parse_args()
     if args.command == "resolve":
         resolve(args.root)
@@ -431,6 +446,8 @@ def main():
         seal_cache(args.output)
     elif args.command == "seal-output":
         seal_output(args.output)
+    elif args.command == "extract-ipc":
+        extract_ipc_exchange(args.source, args.output, args.expected_sha256)
     else:
         publish(args.output, args.commit, args.recipe)
 

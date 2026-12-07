@@ -1,0 +1,72 @@
+name: s390x IPC exchange without emulated compilation
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Generate a little-endian fixture, or verify a native s390x response
+        type: choice
+        options: [fixture, verify]
+        default: fixture
+        required: true
+      release_tag:
+        description: Same-repository draft or release containing ipc-response.tar.gz (verify only)
+        type: string
+      response_sha256:
+        description: SHA256 of ipc-response.tar.gz from the native host (verify only)
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  ipc:
+    if: github.repository == 'AnnaofArendelle/google-colab-cli-s390x' && github.ref == 'refs/heads/s390x'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install only the x86 Arrow test dependency
+        run: |
+          python3 -m venv work/ipc-venv
+          work/ipc-venv/bin/python -m pip install 'pyarrow==20.0.0'
+      - name: Generate independent little-endian fixture
+        if: inputs.mode == 'fixture'
+        run: work/ipc-venv/bin/python scripts/s390x/ipc_fixture.py --write work/fixture
+      - name: Retain fixture for the native s390x host
+        if: inputs.mode == 'fixture'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ipc-fixture-${{ github.run_id }}
+          path: work/fixture/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Download exact same-repository response asset
+        if: inputs.mode == 'verify'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          test -n "$RELEASE_TAG"
+          gh release download "$RELEASE_TAG" --pattern ipc-response.tar.gz --dir work/response
+      - name: Check response checksum and narrow archive contents
+        if: inputs.mode == 'verify'
+        env:
+          EXPECTED_SHA256: ${{ inputs.response_sha256 }}
+        run: |
+          python3 scripts/s390x/ci.py extract-ipc --source work/response/ipc-response.tar.gz --output work/exchange --expected-sha256 "$EXPECTED_SHA256"
+      - name: Independently validate native response on x86
+        if: inputs.mode == 'verify'
+        run: work/ipc-venv/bin/python scripts/s390x/ipc_fixture.py --check-response work/exchange --report work/validation/cross-endian-validation.json
+      - name: Retain independent validation certificate
+        if: inputs.mode == 'verify'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ipc-validation-${{ github.run_id }}
+          path: work/validation/cross-endian-validation.json
+          if-no-files-found: error
+          retention-days: 14
