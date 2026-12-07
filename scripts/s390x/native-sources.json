@@ -1,0 +1,50 @@
+{
+  "numpy": {
+    "version": "1.26.4",
+    "url": "https://files.pythonhosted.org/packages/65/6e/09db70a523a96d25e115e71cc56a6f9031e7b8cd166c1ac8438307c14058/numpy-1.26.4.tar.gz",
+    "sha256": "2a02aba9ed12e4ac4eb3ea9421c420301a0c6460d9830d74a9df87efa4912010",
+    "filename": "numpy-1.26.4.tar.gz"
+  },
+  "pandas": {
+    "version": "2.2.3",
+    "url": "https://files.pythonhosted.org/packages/9c/d6/9f8431bacc2e19dca897724cd097b1bb224a6ad5433784a44b587c7c13af/pandas-2.2.3.tar.gz",
+    "sha256": "4f18ba62b61d7e192368b84517265a99b4d7ee8912f8708660fb4a366cc82667",
+    "filename": "pandas-2.2.3.tar.gz"
+  },
+  "cryptography": {
+    "version": "46.0.5",
+    "url": "https://files.pythonhosted.org/packages/60/04/ee2a9e8542e4fa2773b81771ff8349ff19cdd56b7258a0cc442639052edb/cryptography-46.0.5.tar.gz",
+    "sha256": "abace499247268e3757271b2f1e244b36b06f8515cf27c4d49468fc9eb16e93d",
+    "filename": "cryptography-46.0.5.tar.gz"
+  },
+  "pyzmq": {
+    "version": "27.3.0",
+    "url": "https://files.pythonhosted.org/packages/e2/e1/ea46ab0d707219c098065a37d2add5b53d3b124241aa19429bcd0863e5b4/pyzmq-27.3.0.tar.gz",
+    "sha256": "bbedb3d1d99babc625f1dd9d7438acefd442b36b75073fd6bc1ef7c0a4b96d56",
+    "filename": "pyzmq-27.3.0.tar.gz"
+  },
+  "arrow": {
+    "version": "20.0.0",
+    "url": "https://codeload.github.com/apache/arrow/tar.gz/refs/tags/apache-arrow-20.0.0",
+    "sha256": "67e31a4f46528634b8c3cbb0dc60ac8f85859d906b400d83d0b6f732b0c5b0e3",
+    "filename": "apache-arrow-20.0.0.tar.gz"
+  },
+  "rapidjson": {
+    "version": "232389d4f1012dddec4ef84861face2d2ba85709",
+    "url": "https://github.com/miloyip/rapidjson/archive/232389d4f1012dddec4ef84861face2d2ba85709.tar.gz",
+    "sha256": "b9290a9a6d444c8e049bd589ab804e0ccf2b05dc5984a19ed5ae75d090064806",
+    "filename": "rapidjson-232389d4.tar.gz"
+  },
+  "libzmq": {
+    "version": "4.3.5",
+    "url": "https://github.com/zeromq/libzmq/releases/download/v4.3.5/zeromq-4.3.5.tar.gz",
+    "sha256": "6653ef5910f17954861fe72332e68b03ca6e4d9c7160eb3a8de5a5a913bfab43",
+    "filename": "zeromq-4.3.5.tar.gz"
+  },
+  "libsodium": {
+    "version": "1.0.22-stable",
+    "url": "https://download.libsodium.org/libsodium/releases/libsodium-1.0.22-stable.tar.gz",
+    "sha256": "6f91397132f01fa8888a79b08e2b24c2b9e4646eea597219f0e49c4bc3b8ddcc",
+    "filename": "libsodium-1.0.22-stable.tar.gz"
+  }
+}

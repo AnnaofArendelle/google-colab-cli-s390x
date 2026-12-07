@@ -87,3 +87,11 @@ docs/credential propagation - flow details.md
 docs/credential propagation analysis.md
 docs/creds.md
 get_drive_source.py
+
+# Downstream build work and artifacts
+/s390x-work/
+/s390x-output/
+/work/
+/output/
+/.build-venv/
+*.whl

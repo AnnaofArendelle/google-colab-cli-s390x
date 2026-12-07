@@ -1,0 +1,169 @@
+name: s390x upstream snapshots
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+  repository_dispatch:
+    types: [upstream-main-updated]
+  push:
+    branches: [s390x]
+    paths:
+      - '.github/workflows/s390x-*.yml'
+      - 'scripts/s390x/**'
+      - 'tests/s390x/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s390x-upstream-snapshot
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    if: github.repository == 'AnnaofArendelle/google-colab-cli-s390x' && github.ref == 'refs/heads/s390x'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+      recipe: ${{ steps.source.outputs.recipe }}
+      tag: ${{ steps.source.outputs.tag }}
+      build: ${{ steps.source.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Test trusted downstream orchestration
+        run: python3 -m unittest discover -s tests/s390x -p 'test_ci.py' -v
+      - name: Resolve official main and source plus recipe identity
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/s390x/ci.py resolve
+
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      UPSTREAM_SHA: ${{ needs.resolve.outputs.sha }}
+      RECIPE_HASH: ${{ needs.resolve.outputs.recipe }}
+      BUILD_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      BUILD_REPOSITORY_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch fixed official source as data
+        run: python3 scripts/s390x/ci.py fetch --commit "$UPSTREAM_SHA" --source work/upstream --output output
+      - name: Restore pinned recipe native wheel cache
+        id: native-cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: work/native-wheels
+          key: native-cp312-linux-s390x-${{ needs.resolve.outputs.recipe }}
+      - name: Verify restored native wheel cache before use
+        if: steps.native-cache.outputs.cache-hit == 'true'
+        run: python3 scripts/s390x/ci.py verify-cache --output work/native-wheels
+      - name: Prepare x86 IPC fixture with pinned Arrow version
+        run: |
+          python3 -m venv work/host-venv
+          work/host-venv/bin/python -m pip install 'pyarrow==20.0.0'
+          work/host-venv/bin/python scripts/s390x/ipc_fixture.py --write work/fixture
+      - name: Enable s390x QEMU
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130
+        with:
+          platforms: s390x
+          image: tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+      - name: Compile native dependencies and offline bundle on s390x Ubuntu 24.04
+        env:
+          NATIVE_CACHE_HIT: ${{ steps.native-cache.outputs.cache-hit }}
+        run: |
+          docker run --rm --platform linux/s390x \
+            --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace \
+            --env UPSTREAM_SHA --env RECIPE_HASH --env BUILD_RUN_URL --env BUILD_REPOSITORY_SHA \
+            --env NATIVE_CACHE_HIT --env BUILD_EXECUTION=QEMU-linux-s390x \
+            ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b \
+            bash -euc '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                python3 python3-venv python3-dev ca-certificates curl \
+                build-essential gfortran pkg-config libssl-dev libffi-dev \
+                rustc-1.85 cargo-1.85 cmake ninja-build libopenblas-dev liblapack-dev git
+              git config --system --add safe.directory /workspace/work/upstream
+              python3 -m venv /tmp/build-venv
+              export PATH=/tmp/build-venv/bin:$PATH
+              python -m pip install --upgrade pip
+              if [ "$NATIVE_CACHE_HIT" != true ]; then
+                bash scripts/s390x/build_native.sh work/native-wheels
+                python scripts/s390x/ci.py seal-cache --output work/native-wheels
+              fi
+              python scripts/s390x/ci.py verify-cache --output work/native-wheels
+              python scripts/s390x/build_bundle.py \
+                --source work/upstream --output output --commit "$UPSTREAM_SHA" \
+                --native-wheels work/native-wheels --fixture work/fixture
+            '
+      - name: Validate s390x response on x86
+        run: |
+          work/host-venv/bin/python scripts/s390x/ipc_fixture.py --check-response work/fixture --report output/cross-endian-validation.json
+          python3 scripts/s390x/ci.py seal-output --output output
+      - name: Enforce full bundle hashes and provenance
+        run: python3 scripts/s390x/ci.py verify --output output --commit "$UPSTREAM_SHA" --recipe "$RECIPE_HASH"
+      - name: Save verified native wheels for this pinned recipe
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: work/native-wheels
+          key: native-cp312-linux-s390x-${{ needs.resolve.outputs.recipe }}
+      - name: Upload verified release inputs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ needs.resolve.outputs.tag }}
+          path: output/*
+          if-no-files-found: error
+          retention-days: 14
+
+  sync:
+    needs: [resolve, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge source history without changing trusted workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_SHA: ${{ needs.resolve.outputs.sha }}
+        run: python3 scripts/s390x/ci.py sync --commit "$UPSTREAM_SHA"
+
+  publish:
+    needs: [resolve, build, sync]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.resolve.outputs.tag }}
+          path: output
+      - name: Verify bundle and publish immutable prerelease through draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_SHA: ${{ needs.resolve.outputs.sha }}
+          RECIPE_HASH: ${{ needs.resolve.outputs.recipe }}
+        run: python3 scripts/s390x/ci.py publish --output output --commit "$UPSTREAM_SHA" --recipe "$RECIPE_HASH"

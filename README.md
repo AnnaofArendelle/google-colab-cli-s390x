@@ -1,3 +1,41 @@
+# Google Colab CLI · Linux s390x downstream
+
+[![s390x upstream snapshots](https://github.com/AnnaofArendelle/google-colab-cli-s390x/actions/workflows/s390x-build.yml/badge.svg?branch=s390x)](https://github.com/AnnaofArendelle/google-colab-cli-s390x/actions/workflows/s390x-build.yml)
+
+Unofficial **CPython 3.12 / Ubuntu 24.04 / Linux s390x** builds of the [Google Colab CLI](https://github.com/googlecolab/google-colab-cli), with a complete offline dependency wheelhouse. This is not a Google release and does not include Python, account credentials or the cloud runtime itself.
+
+## Downstream status and installation
+
+Only successful builds appear in [Releases](https://github.com/AnnaofArendelle/google-colab-cli-s390x/releases). If no release is present yet, the initial full build has not passed; the repository alone is not proof of a usable artifact. Download `google-colab-cli-s390x-cp312-wheelhouse.tar.gz` and its matching `SHA256SUMS`, verify the archive, then extract it. From the extracted `google-colab-cli-s390x` directory:
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install --no-index --find-links wheels --require-hashes -r requirements.lock
+.venv/bin/python -m pip check
+.venv/bin/colab version
+```
+
+This targets the stated Ubuntu/glibc/Python combination, not arbitrary s390x distributions. Native dependencies include actual PyArrow, NumPy, Pandas, cryptography and PyZMQ wheels; no stub modules or omitted runtime requirements are used. Arrow is built with its required IPC/compute/CSV/JSON/local-filesystem support but without optional cloud storage, Parquet, Flight, RE2 or utf8proc features. NumPy/Pandas are pinned to NumPy 1.x ABI and use a conservative non-tuned numeric build. See each release manifest for exact versions and features.
+
+Authenticate with your own Google account when you first run a command such as `colab sessions`. The official OAuth flow may require an unlocked OS keyring; headless hosts can use properly scoped Google Application Default Credentials via `--auth adc`. Do not send passwords, account tokens or authorization codes to this repository. CI never authenticates or allocates cloud GPUs; **offline test success does not prove live Google account access or remote execution**.
+
+## Upstream tracking and branches
+
+- `main` preserves the initial official upstream snapshot. The default `s390x` branch contains official history plus the downstream packaging layer.
+- Every six hours, manual run, recipe push or optional `upstream-main-updated` repository-dispatch checks the official upstream `main` commit. Scheduled runs can be delayed by GitHub; this is polling, not an instant cross-repository webhook.
+- A new source SHA or changed build recipe triggers a new build. Compatible native wheels may be reused from an exact, checksum-verified recipe cache; the CLI and complete offline environment are rebuilt and retested.
+- Successful builds merge official history into `s390x` without force-pushing. Conflicts or upstream edits to reserved recipe paths stop synchronization. Upstream workflow changes are not adopted automatically.
+- Only builds passing clean offline installation, dependency checks, upstream unit tests, native operation checks and x86 ↔ s390x Arrow IPC round trips are published. Snapshot prerelease tags contain full source and recipe identities; official `v*` tags are never created or changed.
+- No Google/Kaggle credential secrets are needed by public CI. Read-only build jobs and write-authorized source-sync/release jobs are separated.
+
+Build details and limitations: [s390x packaging design](docs/s390x-packaging.md). Native source versions and SHA-256 digests: [native source lock](scripts/s390x/native-sources.json). Runtime compatibility pins: [constraints](scripts/s390x/constraints.txt).
+
+Review downstream changes with `git diff main..s390x`.
+
+---
+
+# Official upstream README
+
 # Colab CLI
 
 A command-line interface for Google Colab. Provision high-performance CPU, GPU, and TPU runtimes, execute local code, manage remote files, and orchestrate automated cloud pipelines — directly from your terminal.
