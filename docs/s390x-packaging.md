@@ -1,6 +1,6 @@
 ---
 log:
-  2026-12-07: Added isolated s390x packaging, native dependency builds, hash-locked offline validation and scheduled upstream snapshot publication. Replaced the mutable libsodium stable archive with a numbered release asset after CI correctly rejected changed bytes.
+  2026-12-07: Added isolated s390x packaging, native dependency builds, hash-locked offline validation and scheduled upstream snapshot publication. Replaced the mutable libsodium stable archive with a numbered release asset after CI correctly rejected changed bytes. Began native-first recipe validation after repeated QEMU rebuilds exposed ineffective cache boundaries; scheduled compilation is paused until validation succeeds.
 ---
 
 # Linux s390x downstream packaging
@@ -16,7 +16,7 @@ The universal Python CLI wheel is built from a separate immutable official check
 1. A manual invocation, recipe push, optional authenticated repository dispatch or six-hour scheduled check resolves the official upstream `main` SHA.
 2. A recipe fingerprint and source SHA identify an immutable snapshot. Already completed releases are skipped; failed builds remain retryable.
 3. Source code is fetched at the resolved SHA with official version tags for hatch-vcs. An immutable source archive is retained as a release asset.
-4. A read-only build job prepares a little-endian Arrow IPC fixture on x86 and enables s390x user-mode QEMU. The s390x container builds native dependencies and the CLI. It receives no GitHub write token or Google credentials.
+4. A read-only build job prepares a little-endian Arrow IPC fixture on x86 and enables s390x user-mode QEMU. Compatible native dependencies are restored by a separate native recipe identity, including an explicitly published native-host bootstrap when available. The s390x container builds any missing native dependencies and always rebuilds and tests the CLI offline environment. It receives no GitHub write token or Google credentials.
 5. A second, clean virtual environment installs the complete wheelhouse with no network index, using exact versions and SHA-256 hashes. `pip check`, native library operations, CLI command help and upstream unit tests must pass. Tests do not authenticate or allocate cloud resources.
 6. An x86-to-s390x-to-x86 Arrow IPC exchange checks integer, floating-point, strings, binary, lists and timestamps. Native Pandas DataFrame and Series serialization is also tested.
 7. Write-authorized jobs synchronize source history and publish only verified build outputs, initially as a draft and then as a prerelease.
@@ -25,9 +25,34 @@ The universal Python CLI wheel is built from a separate immutable official check
 
 Under QEMU, `getconf LEVEL1_DCACHE_LINESIZE` may print `undefined`. The inspected libzmq CMake fallback compares that string numerically and can accidentally emit `#define ZMQ_CACHELINE_SIZE undefined`. Only during the PyZMQ native build, a downstream getconf adapter preserves valid positive numeric results and substitutes libzmq's intended 64-byte fallback for unavailable results. All unrelated queries delegate unchanged to the system getconf. No upstream program source is patched.
 
-The initial target is Ubuntu 24.04, glibc, Linux s390x, CPython 3.12. Missing wheels are built natively or in the same architecture under QEMU. The full runtime dependency closure is present; no requirement is suppressed. Optional Arrow components such as cloud storage and Flight are not required for the CLI's Arrow IPC usage and are not enabled. Exact supported components and build flags are recorded in the native build manifest. Native dependency wheels are cached only under the trusted recipe identity, with checksum and wheel-inventory verification on restore. Cache loss increases build time but does not permit an incomplete release.
+The development host is native s390x and runs the unified native recipe before an emulated CI build is attempted. `build_native.sh OUTPUT --work-dir WORK --cache-dir CACHE` retains component work directories and compiler intermediates. Each successful component is atomically saved with checksums, licenses and an identity covering its relevant locked sources, build function, shared build environment, toolchain and native dependencies. Pandas and PyArrow identities include the NumPy identity. Corrupt or mismatched entries fail closed; no unrecorded legacy wheel is silently imported. A JSON identity round-trip regression was reproduced during the first full native run and fixed without changing the completed NumPy cache key. A real restart reused that NumPy wheel and continued to Pandas.
+
+The initial target is Ubuntu 24.04, glibc, Linux s390x, CPython 3.12. Missing wheels are built natively or in the same architecture under QEMU. The full runtime dependency closure is present; no requirement is suppressed. Optional Arrow components such as cloud storage and Flight are not required for the CLI's Arrow IPC usage and are not enabled. Exact supported components and build flags are recorded in the native build manifest. Test, documentation and unrelated upstream Python changes do not enter component identities. The shared build-tool pin set remains conservative: changing one build-tool pin can invalidate multiple components. Cache loss increases build time but does not permit an incomplete release.
 
 The complete runtime closure also explicitly includes IPython: `jupyter-mimetypes` imports its display formatter during public object serialization but does not declare that requirement in the inspected release metadata. This is a downstream installation compatibility addition, not a modification of Google's CLI wheel. NumPy/Pandas build backends are deliberately overridden to the tested Meson tooling, and Pandas is built against the pinned NumPy 1.x ABI instead of its upstream NumPy 2 dual-ABI build environment; the override is recorded, not represented as an unmodified build environment.
+
+## Native cache publication and recovery
+
+Native aggregate identity covers only the native source lock, builder/cache code, source downloader, getconf adapter and native license collector. It is separate from the full release recipe fingerprint. CI restores successful component caches by the CPython 3.12 / Ubuntu 24.04 / s390x family, then lets the native builder verify each exact component identity. Successful components are saved even when a later native component fails. The complete native aggregate is verified and saved before CLI packaging/tests start. Container exit traps return partial outputs to the runner owner.
+
+After a native-host build and its runtime checks pass, maintainers can prepare the bootstrap with:
+
+```sh
+bash scripts/s390x/build_native.sh work/native-wheels \
+  --work-dir work/native-first-build --cache-dir work/native-component-cache
+NATIVE_RECIPE=$(python3 scripts/s390x/ci.py native-recipe --root .)
+python3 scripts/s390x/ci.py seal-native --output work/native-wheels --root .
+python3 scripts/s390x/ci.py verify-native --output work/native-wheels --recipe "$NATIVE_RECIPE"
+tar -czf work/native-wheels.tar.gz -C work native-wheels
+```
+
+The same-repository prerelease tag is `native-cp312-linux-s390x-NATIVE_RECIPE`, with `NATIVE_RECIPE` replaced by the printed full hash; its asset is `native-wheels.tar.gz`. It is a dependency build cache, not the complete CLI distribution. CI checks the GitHub-recorded asset digest, archive layout, internal checksums, completeness, CPython/platform metadata and each wheel's inventory/ELF architecture before using it. An absent bootstrap permits a native build; an existing invalid bootstrap fails instead of being silently trusted. A bootstrap or native aggregate cache hit avoids installing compilers in the CLI validation container.
+
+The separate manually invoked `s390x-ipc.yml` workflow generates an independent x86 fixture and validates a native host's response without emulated compilation. Response input must be a checksum-identified same-repository release asset containing exactly the four small IPC payloads. This auxiliary workflow helps native-first validation; the normal snapshot workflow also performs its own complete cross-endian exchange before publication.
+
+## Native-first validation status
+
+The native s390x development host completed source preflight for official commit `3754c41f37bfdafd82023ae6855420853a27306c`: clean hash-locked offline installation, `pip check`, native library/serialization checks and CLI startup passed, with 726 upstream tests passed and 27 skipped. This preflight reused the previously validated native wheels; it is not evidence that a new native build recipe has completed. Its manifest explicitly records `execution: native-source-preflight` and `recipe_hash: local-unpublished`. Publication still requires the complete native recipe and independent x86 IPC validation.
 
 ## Test limitations
 

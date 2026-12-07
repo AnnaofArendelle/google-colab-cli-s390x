@@ -6,6 +6,8 @@ Unofficial **CPython 3.12 / Ubuntu 24.04 / Linux s390x** builds of the [Google C
 
 ## Downstream status and installation
 
+Initial native dependency compilation and offline tests have passed locally. Scheduled compilation is temporarily paused while the unified native recipe and resumable dependency caches are validated on the native s390x development host. No release is claimed until the complete publication gates pass.
+
 Only successful builds appear in [Releases](https://github.com/AnnaofArendelle/google-colab-cli-s390x/releases). If no release is present yet, the initial full build has not passed; the repository alone is not proof of a usable artifact. Download `google-colab-cli-s390x-cp312-wheelhouse.tar.gz` and its matching `SHA256SUMS`, verify the archive, then extract it. From the extracted `google-colab-cli-s390x` directory:
 
 ```sh
@@ -25,7 +27,7 @@ Authenticate with your own Google account when you first run a command such as `
 
 - `main` preserves the initial official upstream snapshot. The default `s390x` branch contains official history plus the downstream packaging layer.
 - Every six hours, manual run, recipe push or optional `upstream-main-updated` repository-dispatch checks the official upstream `main` commit. Scheduled runs can be delayed by GitHub; this is polling, not an instant cross-repository webhook.
-- A new source SHA or changed build recipe triggers a new build. Compatible native wheels may be reused from an exact, checksum-verified recipe cache; the CLI and complete offline environment are rebuilt and retested.
+- A new source SHA or changed release recipe triggers a new build. Compatible native wheels use a separate native recipe identity, with checksum-verified caches and a native-host bootstrap. Test/documentation changes and upstream Python-only changes do not force native dependency compilation; the CLI and complete offline environment are rebuilt and retested.
 - Successful builds merge official history into `s390x` without force-pushing. Conflicts or upstream edits to reserved recipe paths stop synchronization. Upstream workflow changes are not adopted automatically.
 - Only builds passing clean offline installation, dependency checks, upstream unit tests, native operation checks and x86 ↔ s390x Arrow IPC round trips are published. Snapshot prerelease tags contain full source and recipe identities; official `v*` tags are never created or changed.
 - No Google/Kaggle credential secrets are needed by public CI. Read-only build jobs and write-authorized source-sync/release jobs are separated.

@@ -9,7 +9,7 @@ on:
   push:
     branches: [s390x]
     paths:
-      - '.github/workflows/s390x-*.yml'
+      - '.github/workflows/s390x-build.yml'
       - 'scripts/s390x/**'
       - 'tests/s390x/**'
 
@@ -28,6 +28,7 @@ jobs:
     outputs:
       sha: ${{ steps.source.outputs.sha }}
       recipe: ${{ steps.source.outputs.recipe }}
+      native_recipe: ${{ steps.source.outputs.native_recipe }}
       tag: ${{ steps.source.outputs.tag }}
       build: ${{ steps.source.outputs.build }}
     steps:
@@ -36,8 +37,8 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Test trusted downstream orchestration
-        run: python3 -m unittest discover -s tests/s390x -p 'test_ci.py' -v
-      - name: Resolve official main and source plus recipe identity
+        run: python3 -m unittest discover -s tests/s390x -v
+      - name: Resolve official main and separate source/native identities
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -51,6 +52,7 @@ jobs:
     env:
       UPSTREAM_SHA: ${{ needs.resolve.outputs.sha }}
       RECIPE_HASH: ${{ needs.resolve.outputs.recipe }}
+      NATIVE_RECIPE_HASH: ${{ needs.resolve.outputs.native_recipe }}
       BUILD_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       BUILD_REPOSITORY_SHA: ${{ github.sha }}
     steps:
@@ -60,68 +62,100 @@ jobs:
           persist-credentials: false
       - name: Fetch fixed official source as data
         run: python3 scripts/s390x/ci.py fetch --commit "$UPSTREAM_SHA" --source work/upstream --output output
-      - name: Restore pinned recipe native wheel cache
+      - name: Restore exact verified native aggregate
         id: native-cache
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: work/native-wheels
-          key: native-cp312-linux-s390x-${{ needs.resolve.outputs.recipe }}
-      - name: Verify restored native wheel cache before use
+          key: native-v2-cp312-linux-s390x-${{ needs.resolve.outputs.native_recipe }}
+      - name: Verify restored native aggregate
         if: steps.native-cache.outputs.cache-hit == 'true'
-        run: python3 scripts/s390x/ci.py verify-cache --output work/native-wheels
-      - name: Prepare x86 IPC fixture with pinned Arrow version
+        run: python3 scripts/s390x/ci.py verify-native --output work/native-wheels --recipe "$NATIVE_RECIPE_HASH"
+      - name: Restore verified native-host bootstrap when Actions cache is absent
+        id: bootstrap
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/s390x/ci.py restore-native --output work/native-wheels --recipe "$NATIVE_RECIPE_HASH"
+      - name: Restore successful individual native components
+        if: steps.native-cache.outputs.cache-hit != 'true' && steps.bootstrap.outputs.ready != 'true'
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: work/native-component-cache
+          key: native-components-v1-cp312-ubuntu24-s390x-${{ needs.resolve.outputs.native_recipe }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            native-components-v1-cp312-ubuntu24-s390x-${{ needs.resolve.outputs.native_recipe }}-
+            native-components-v1-cp312-ubuntu24-s390x-
+      - name: Prepare independent x86 IPC fixture
         run: |
           python3 -m venv work/host-venv
           work/host-venv/bin/python -m pip install 'pyarrow==20.0.0'
           work/host-venv/bin/python scripts/s390x/ipc_fixture.py --write work/fixture
-      - name: Enable s390x QEMU
+      - name: Enable s390x execution for validation and missing components
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130
         with:
           platforms: s390x
           image: tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
-      - name: Compile native dependencies and offline bundle on s390x Ubuntu 24.04
-        env:
-          NATIVE_CACHE_HIT: ${{ steps.native-cache.outputs.cache-hit }}
+      - name: Build only missing native components
+        id: native-build
+        if: steps.native-cache.outputs.cache-hit != 'true' && steps.bootstrap.outputs.ready != 'true'
         run: |
           docker run --rm --platform linux/s390x \
             --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace \
-            --env UPSTREAM_SHA --env RECIPE_HASH --env BUILD_RUN_URL --env BUILD_REPOSITORY_SHA \
-            --env NATIVE_CACHE_HIT --env BUILD_EXECUTION=QEMU-linux-s390x \
             --env HOST_UID="$(id -u)" --env HOST_GID="$(id -g)" \
             ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b \
             bash -euc '
+              trap '\''for d in work/native-wheels work/native-component-cache; do if [ -d "$d" ]; then chown -R "$HOST_UID:$HOST_GID" "$d"; fi; done'\'' EXIT
               export DEBIAN_FRONTEND=noninteractive
               apt-get update
               apt-get install -y --no-install-recommends \
                 python3 python3-venv python3-dev ca-certificates curl \
-                build-essential gfortran pkg-config libssl-dev libffi-dev \
-                rustc-1.85 cargo-1.85 cmake ninja-build libopenblas-dev liblapack-dev git
+                build-essential pkg-config libssl-dev libffi-dev \
+                rustc-1.85 cargo-1.85 cmake ninja-build git
+              python3 -m venv /tmp/build-venv
+              export PATH=/tmp/build-venv/bin:/usr/lib/rust-1.85/bin:$PATH
+              bash scripts/s390x/build_native.sh work/native-wheels --cache-dir work/native-component-cache
+              python scripts/s390x/ci.py seal-native --output work/native-wheels --root .
+            '
+      - name: Retain successful individual components even if a later component failed
+        if: always() && steps.native-build.outcome != 'skipped' && hashFiles('work/native-component-cache/**/component.json') != ''
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: work/native-component-cache
+          key: native-components-v1-cp312-ubuntu24-s390x-${{ needs.resolve.outputs.native_recipe }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Verify complete native stage before saving
+        run: python3 scripts/s390x/ci.py verify-native --output work/native-wheels --recipe "$NATIVE_RECIPE_HASH"
+      - name: Save native stage immediately, independently of later CLI tests
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: work/native-wheels
+          key: native-v2-cp312-linux-s390x-${{ needs.resolve.outputs.native_recipe }}
+      - name: Build CLI and validate complete offline bundle using retained native wheels
+        run: |
+          docker run --rm --platform linux/s390x \
+            --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace \
+            --env UPSTREAM_SHA --env RECIPE_HASH --env BUILD_RUN_URL --env BUILD_REPOSITORY_SHA \
+            --env BUILD_EXECUTION=QEMU-cli-packaging-and-validation-reused-native-wheels \
+            --env HOST_UID="$(id -u)" --env HOST_GID="$(id -g)" \
+            ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b \
+            bash -euc '
+              trap '\''chown -R "$HOST_UID:$HOST_GID" output work/fixture'\'' EXIT
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends python3 python3-venv ca-certificates git libssl3t64
               git config --system --add safe.directory /workspace/work/upstream
               python3 -m venv /tmp/build-venv
-              export PATH=/tmp/build-venv/bin:$PATH
-              python -m pip install --upgrade pip
-              if [ "$NATIVE_CACHE_HIT" != true ]; then
-                bash scripts/s390x/build_native.sh work/native-wheels
-                python scripts/s390x/ci.py seal-cache --output work/native-wheels
-              fi
-              python scripts/s390x/ci.py verify-cache --output work/native-wheels
-              python scripts/s390x/build_bundle.py \
+              /tmp/build-venv/bin/python scripts/s390x/build_bundle.py \
                 --source work/upstream --output output --commit "$UPSTREAM_SHA" \
                 --native-wheels work/native-wheels --fixture work/fixture
-              chown -R "$HOST_UID:$HOST_GID" output work/native-wheels work/fixture
             '
-      - name: Validate s390x response on x86
+      - name: Validate s390x response on independent x86
         run: |
           work/host-venv/bin/python scripts/s390x/ipc_fixture.py --check-response work/fixture --report output/cross-endian-validation.json
           python3 scripts/s390x/ci.py seal-output --output output
       - name: Enforce full bundle hashes and provenance
         run: python3 scripts/s390x/ci.py verify --output output --commit "$UPSTREAM_SHA" --recipe "$RECIPE_HASH"
-      - name: Save verified native wheels for this pinned recipe
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
-        with:
-          path: work/native-wheels
-          key: native-cp312-linux-s390x-${{ needs.resolve.outputs.recipe }}
       - name: Upload verified release inputs
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

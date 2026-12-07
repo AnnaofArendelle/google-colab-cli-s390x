@@ -20,6 +20,75 @@ UPSTREAM = "googlecolab/google-colab-cli"
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 HASH_RE = re.compile(r"[0-9a-f]{64}")
 RECIPE_PATHS = ("scripts/s390x", "tests/s390x", ".github/workflows")
+NATIVE_RECIPE_FILES = ('build_native.sh', 'native_cache.py', 'native-sources.json', 'getconf_adapter.py', 'fetch_native.py', 'collect_native_licenses.py')
+
+
+def native_recipe_hash(root):
+    root = Path(root) / 'scripts/s390x'
+    digest = hashlib.sha256(b'ubuntu24.04-cp312-linux-s390x-native-v1\0')
+    for name in NATIVE_RECIPE_FILES:
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError('Missing regular native recipe input: ' + name)
+        data = path.read_bytes()
+        digest.update(name.encode() + b'\0' + len(data).to_bytes(8, 'big') + data)
+    return digest.hexdigest()
+
+
+def seal_native(directory, root):
+    manifest_path = Path(directory) / 'native-manifest.json'
+    manifest = json.loads(manifest_path.read_text())
+    manifest['native_recipe_hash'] = native_recipe_hash(root)
+    manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
+    seal_cache(directory)
+
+
+def verify_native(directory, identity):
+    checked(identity, HASH_RE, 'native recipe identity')
+    directory = Path(directory)
+    verify_cache(directory)
+    manifest = json.loads((directory / 'native-manifest.json').read_text())
+    if manifest.get('native_recipe_hash') != identity or manifest.get('architecture') != 's390x' or manifest.get('complete') is not True or not re.fullmatch(r'3\.12(?:\.\d+)?', str(manifest.get('python', ''))):
+        raise ValueError('Native bootstrap recipe/platform/completeness mismatch')
+    inventory = json.loads((directory / 'wheel-inventory.json').read_text())
+    names = [re.sub(r'[-_.]+', '-', item['name']).lower() for item in inventory]
+    if len(names) != 5 or set(names) != {'numpy', 'pandas', 'cryptography', 'pyzmq', 'pyarrow'}:
+        raise ValueError('Native bootstrap must contain exactly the five complete native components')
+    if {item['filename'] for item in inventory} != {p.name for p in directory.glob('*.whl')}:
+        raise ValueError('Native bootstrap wheel inventory mismatch')
+    for item in inventory:
+        validate_wheel((directory / item['filename']).read_bytes(), item)
+
+
+def restore_native(directory, identity):
+    checked(identity, HASH_RE, 'native recipe identity')
+    repository = os.environ['GITHUB_REPOSITORY']
+    if repository != 'AnnaofArendelle/google-colab-cli-s390x':
+        raise ValueError('Native bootstrap is restricted to this repository')
+    tag = 'native-cp312-linux-s390x-' + identity
+    release = api(f'repos/{repository}/releases/tags/{tag}', missing_ok=True)
+    if release is None or release.get('draft', True):
+        print('No published native bootstrap; native build required')
+        return False
+    assets = [asset for asset in release.get('assets', []) if asset['name'] == 'native-wheels.tar.gz']
+    if len(assets) != 1 or not re.fullmatch(r'sha256:[a-f0-9]{64}', assets[0].get('digest', '')):
+        raise ValueError('Native bootstrap must have a GitHub-recorded SHA256 digest')
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix='native-bootstrap-') as temporary:
+        archive = Path(temporary) / 'native-wheels.tar.gz'
+        subprocess.run(['gh', 'release', 'download', tag, '--repo', repository, '--pattern', archive.name, '--dir', temporary], check=True)
+        if file_hash(archive) != assets[0]['digest'].split(':')[1]:
+            raise ValueError('Native release asset digest mismatch')
+        payload = archive_files(archive)
+        if any(not name.startswith('native-wheels/') or len(PurePosixPath(name).parts) != 2 for name in payload):
+            raise ValueError('Unexpected native bootstrap archive layout')
+        directory = Path(directory)
+        directory.mkdir(parents=True, exist_ok=False)
+        for name, data in payload.items():
+            (directory / PurePosixPath(name).name).write_bytes(data)
+        verify_native(directory, identity)
+    print('Verified native bootstrap from same-repository release:', tag)
+    return True
 
 
 def checked(value, pattern, description):
@@ -94,7 +163,7 @@ def resolve(root):
     recipe = recipe_hash(root)
     tag = release_tag(sha, recipe)
     release = api(f"repos/{os.environ['GITHUB_REPOSITORY']}/releases/tags/{tag}", missing_ok=True)
-    outputs = {"sha": sha, "recipe": recipe, "tag": tag, "build": str(not release_complete(release, sha)).lower()}
+    outputs = {"sha": sha, "recipe": recipe, "native_recipe": native_recipe_hash(root), "tag": tag, "build": str(not release_complete(release, sha)).lower()}
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
         for key, value in outputs.items():
             stream.write(f"{key}={value}\n")
@@ -424,7 +493,7 @@ def publish(directory, sha, recipe):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("resolve", "fetch", "verify", "sync", "publish", "verify-cache", "seal-cache", "seal-output", "extract-ipc"))
+    parser.add_argument("command", choices=("resolve", "fetch", "verify", "sync", "publish", "verify-cache", "seal-cache", "seal-output", "extract-ipc", "native-recipe", "seal-native", "verify-native", "restore-native"))
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--commit")
     parser.add_argument("--recipe")
@@ -446,6 +515,17 @@ def main():
         seal_cache(args.output)
     elif args.command == "seal-output":
         seal_output(args.output)
+    elif args.command == "native-recipe":
+        print(native_recipe_hash(args.root))
+    elif args.command == "seal-native":
+        seal_native(args.output, args.root)
+    elif args.command == "verify-native":
+        verify_native(args.output, args.recipe)
+    elif args.command == "restore-native":
+        ready = restore_native(args.output, args.recipe)
+        if os.environ.get('GITHUB_OUTPUT'):
+            with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
+                stream.write(f'ready={str(ready).lower()}\n')
     elif args.command == "extract-ipc":
         extract_ipc_exchange(args.source, args.output, args.expected_sha256)
     else:
