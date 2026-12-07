@@ -29,7 +29,8 @@ cargo --version
 python -m pip wheel --no-build-isolation --no-deps "$WORK/sources/cryptography" -w "$OUTPUT"
 export ZMQ_PREFIX=bundled
 export PYZMQ_LIBZMQ_URL="file://$WORK/sources/zeromq-4.3.5.tar.gz"
-export PYZMQ_LIBSODIUM_URL="file://$WORK/sources/libsodium-1.0.22-stable.tar.gz"
+export PYZMQ_LIBSODIUM_VERSION="1.0.22"
+export PYZMQ_LIBSODIUM_URL="file://$WORK/sources/libsodium-1.0.22.tar.gz"
 python -m pip wheel --no-deps "$WORK/sources/pyzmq" -w "$OUTPUT"
 python "$RECIPE/collect_native_licenses.py" "$WORK/sources" "$OUTPUT/native-licenses.tar.gz"
 export ARROW_HOME="$WORK/arrow-install" CMAKE_PREFIX_PATH="$WORK/arrow-install"

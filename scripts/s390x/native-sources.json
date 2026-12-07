@@ -42,9 +42,9 @@
     "filename": "zeromq-4.3.5.tar.gz"
   },
   "libsodium": {
-    "version": "1.0.22-stable",
-    "url": "https://download.libsodium.org/libsodium/releases/libsodium-1.0.22-stable.tar.gz",
-    "sha256": "6f91397132f01fa8888a79b08e2b24c2b9e4646eea597219f0e49c4bc3b8ddcc",
-    "filename": "libsodium-1.0.22-stable.tar.gz"
+    "version": "1.0.22",
+    "url": "https://github.com/jedisct1/libsodium/releases/download/1.0.22-RELEASE/libsodium-1.0.22.tar.gz",
+    "sha256": "adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349",
+    "filename": "libsodium-1.0.22.tar.gz"
   }
 }

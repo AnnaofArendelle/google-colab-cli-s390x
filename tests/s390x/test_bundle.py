@@ -79,6 +79,18 @@ class BundleTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build.validate_source(root, commit)
 
+    def test_native_source_lock_uses_numbered_sodium_release(self):
+        sources = json.loads((ROOT / "scripts/s390x/native-sources.json").read_text())
+        sodium = sources["libsodium"]
+        self.assertEqual(sodium["version"], "1.0.22")
+        self.assertEqual(sodium["filename"], "libsodium-1.0.22.tar.gz")
+        self.assertIn("/releases/download/1.0.22-RELEASE/", sodium["url"])
+        self.assertEqual(sodium["sha256"], "adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349")
+        script = (ROOT / "scripts/s390x/build_native.sh").read_text()
+        self.assertIn('export PYZMQ_LIBSODIUM_VERSION="1.0.22"', script)
+        self.assertIn('sources/libsodium-1.0.22.tar.gz', script)
+        self.assertNotIn('libsodium-1.0.22-stable.tar.gz', script)
+
     def test_reject_malformed_commit(self):
         for value in ("main", "abc", "../bad", "a" * 39, "g" * 40):
             with self.subTest(value=value), self.assertRaises(ValueError):

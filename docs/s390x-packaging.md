@@ -1,6 +1,6 @@
 ---
 log:
-  2026-12-07: Added isolated s390x packaging, native dependency builds, hash-locked offline validation and scheduled upstream snapshot publication.
+  2026-12-07: Added isolated s390x packaging, native dependency builds, hash-locked offline validation and scheduled upstream snapshot publication. Replaced the mutable libsodium stable archive with a numbered release asset after CI correctly rejected changed bytes.
 ---
 
 # Linux s390x downstream packaging
