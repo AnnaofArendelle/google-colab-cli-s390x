@@ -3,3 +3,4 @@ pandas==2.2.3
 pyarrow==20.0.0
 cryptography==46.0.5
 pyzmq==27.3.0
+ipython==9.12.0

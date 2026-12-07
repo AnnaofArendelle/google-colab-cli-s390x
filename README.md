@@ -17,6 +17,8 @@ python3.12 -m venv .venv
 
 This targets the stated Ubuntu/glibc/Python combination, not arbitrary s390x distributions. Native dependencies include actual PyArrow, NumPy, Pandas, cryptography and PyZMQ wheels; no stub modules or omitted runtime requirements are used. Arrow is built with its required IPC/compute/CSV/JSON/local-filesystem support but without optional cloud storage, Parquet, Flight, RE2 or utf8proc features. NumPy/Pandas are pinned to NumPy 1.x ABI and use a conservative non-tuned numeric build. See each release manifest for exact versions and features.
 
+For this downstream distribution, upgrade by installing a newer verified release bundle into a fresh environment. The upstream `colab update --install` command uses ordinary package-index installation and does not preserve this downstream's native dependency constraints or offline wheelhouse.
+
 Authenticate with your own Google account when you first run a command such as `colab sessions`. The official OAuth flow may require an unlocked OS keyring; headless hosts can use properly scoped Google Application Default Credentials via `--auth adc`. Do not send passwords, account tokens or authorization codes to this repository. CI never authenticates or allocates cloud GPUs; **offline test success does not prove live Google account access or remote execution**.
 
 ## Upstream tracking and branches

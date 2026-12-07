@@ -29,6 +29,8 @@ The complete runtime closure also explicitly includes IPython: `jupyter-mimetype
 
 ## Test limitations
 
+One inspected upstream timeout test creates `MagicMock(spec=SecretService.Keyring)` before mocking SecretStorage. On Python 3.12, mock spec introspection evaluates the class priority descriptor and attempts real D-Bus discovery, failing on a headless host before reaching the timeout assertions. The downstream test runner temporarily normalizes only that descriptor in that single test, then restores it. No test is skipped for this reason, production code and upstream test files remain unchanged, and the adapter is disclosed in validation metadata.
+
 Offline installation and cloud access are distinct guarantees. Public CI has no account credentials and cannot establish authenticated Colab availability, quota or GPU allocation. Every manifest therefore states `live_colab_validation: not_run_requires_user_auth`. A separately authorized live test is needed before claiming end-to-end remote execution. This status must not be changed merely because unit tests or an OAuth prompt succeeds.
 
 ## Security and reproducibility

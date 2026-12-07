@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trusted downstream orchestration; never execute code from fetched upstream."""
+"""Trusted orchestration; never run fetched automation with publishing credentials."""
 import io
 from email.parser import Parser
 import zipfile
